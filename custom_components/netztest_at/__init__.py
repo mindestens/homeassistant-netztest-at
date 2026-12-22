@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 
@@ -22,6 +23,9 @@ from .const import (
     DEFAULT_RANDOM_DELAY,
     DEFAULT_SCHEDULE_ENABLED,
     DOMAIN,
+    ISSUE_FOREIGN_SERVER,
+    ISSUE_FOREIGN_SERVER_BLOCKED,
+    ISSUE_NO_AUSTRIAN_SERVER,
     MAX_TESTS_PER_DAY,
     MIN_GAP_MINUTES,
     SERVICE_RUN_TEST,
@@ -117,8 +121,10 @@ async def _async_reload(hass: HomeAssistant, entry: RtrConfigEntry) -> None:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: RtrConfigEntry) -> None:
-    """Delete the stored last result when the integration is removed."""
+    """Delete the stored last result and the (persistent) repair issues when the integration is removed."""
     await Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()
+    for issue in (ISSUE_FOREIGN_SERVER, ISSUE_FOREIGN_SERVER_BLOCKED, ISSUE_NO_AUSTRIAN_SERVER):
+        ir.async_delete_issue(hass, DOMAIN, issue)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: RtrConfigEntry) -> bool:

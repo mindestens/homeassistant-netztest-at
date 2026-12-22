@@ -70,6 +70,7 @@ class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if stored:
             self.last_error = stored.pop("_last_error", None)
             self.status = stored.pop("_status", None) or (STATUS_ERROR if self.last_error else STATUS_OK)
+            self.blocked_server = stored.pop("_blocked_server", None)
             self.async_set_updated_data(stored)
 
     async def _other_speedtest_running(self) -> bool:
@@ -154,7 +155,7 @@ class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if active:
             ir.async_create_issue(
                 self.hass, DOMAIN, active,
-                is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                is_fixable=False, is_persistent=True, severity=ir.IssueSeverity.WARNING,
                 translation_key=active,
                 translation_placeholders={"server": server or "?"},
             )
@@ -237,7 +238,12 @@ class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.status = STATUS_ERROR
                     _LOGGER.error("RTR test failed: %s", exc)
                 if self.data:
-                    await self._store.async_save({**self.data, "_last_error": self.last_error, "_status": self.status})
+                    await self._store.async_save({
+                        **self.data,
+                        "_last_error": self.last_error,
+                        "_status": self.status,
+                        "_blocked_server": self.blocked_server,
+                    })
             finally:
                 self.running = False
                 self.async_update_listeners()
