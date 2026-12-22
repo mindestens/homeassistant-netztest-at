@@ -25,7 +25,7 @@ no location). RTR keeps the full IP address for at most 6 months. See RTR's
 - Contract compliance in % for download and upload (optional, enter your contract values)
 - Test server, provider, link to the result on netztest.at, time of the last test
 - Tests at fixed times you choose (1–24 per day, at least 30 minutes apart), optional random delay
-- "Run test" button and a "Test running" sensor; service `netztest_at.run_test` for automations
+- "Run test" button, "Test running" sensor and a status sensor (OK, cancelled, paused, error); service `netztest_at.run_test` for automations
 - Test servers in Austria only: requests an Austrian server for every test and cancels the test before measuring if RTR
   assigns a server abroad (sensor and repair notice); if RTR lists no Austrian server, tests are paused
 - Waits while another speed-test program is running on the same system (e.g. Speedtest CLI, LibreSpeed CLI, iperf3),
@@ -79,6 +79,7 @@ provider usually show up.
 | `sensor.netztest_at_ping` / `_ping_min` / `_ping_max` / `_jitter` | ms |
 | `sensor.netztest_at_download_plan_compliance` / `_upload_plan_compliance` | % of the contract value (only if set) |
 | `sensor.netztest_at_server` / `_provider` / `_result_url` / `_last_test` | test details |
+| `sensor.netztest_at_status` | outcome of the last test: OK, cancelled (server outside Austria), paused (no server in Austria), error |
 | `binary_sensor.netztest_at_running` | on while a test is running |
 | `binary_sensor.netztest_at_server_abroad` | on if RTR assigned a server not recognised as Austrian for the last test (that test was cancelled) |
 | `button.netztest_at_run_test` | start a test now |
@@ -144,7 +145,7 @@ der österreichischen Rundfunk und Telekom Regulierungs-GmbH (RTR). Die Ergebnis
 - Vertragserfüllung in % für Download und Upload (optional, Vertragswerte eingeben)
 - Testserver, Provider, Link zum Ergebnis auf netztest.at, Zeitpunkt des letzten Tests
 - Tests zu selbst gewählten festen Uhrzeiten (1–24 pro Tag, mindestens 30 Minuten Abstand), optionale Zufallsverzögerung
-- Knopf „Test starten“ und Sensor „Test läuft“; Dienst `netztest_at.run_test` für Automationen
+- Knopf „Test starten“, Sensor „Test läuft“ und ein Statussensor (OK, abgebrochen, pausiert, Fehler); Dienst `netztest_at.run_test` für Automationen
 - Nur Testserver in Österreich: fordert für jeden Test einen Server in Österreich an und bricht den Test vor der Messung ab,
   wenn die RTR einen Server im Ausland zuteilt (Sensor und Reparatur-Hinweis); bietet die RTR keinen Server in Österreich
   an, werden die Tests pausiert
@@ -199,6 +200,7 @@ Provider am ehesten.
 | `sensor.netztest_at_ping` / `_ping_min` / `_ping_max` / `_jitter` | ms |
 | `sensor.netztest_at_download_plan_compliance` / `_upload_plan_compliance` | % vom Vertragswert (nur wenn angegeben) |
 | `sensor.netztest_at_server` / `_provider` / `_result_url` / `_last_test` | Details zum Test |
+| `sensor.netztest_at_status` | Ergebnis des letzten Tests: OK, abgebrochen (Server außerhalb Österreichs), pausiert (kein Server in Österreich), Fehler |
 | `binary_sensor.netztest_at_running` | an, während ein Test läuft |
 | `binary_sensor.netztest_at_server_abroad` | an, wenn die RTR für den letzten Test einen nicht als österreichisch erkannten Server zugeteilt hat (dieser Test wurde abgebrochen) |
 | `button.netztest_at_run_test` | Test sofort starten |

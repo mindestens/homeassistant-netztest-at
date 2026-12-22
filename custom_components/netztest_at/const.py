@@ -34,6 +34,13 @@ ISSUE_FOREIGN_SERVER_BLOCKED = "foreign_server_blocked"
 # RTR's server list contains no Austrian server: no test is started.
 ISSUE_NO_AUSTRIAN_SERVER = "no_austrian_server"
 
+# Values of the status sensor (outcome of the last attempt).
+STATUS_OK = "ok"
+STATUS_CANCELLED = "cancelled"
+STATUS_PAUSED = "paused"
+STATUS_ERROR = "error"
+STATUS_OPTIONS = [STATUS_OK, STATUS_CANCELLED, STATUS_PAUSED, STATUS_ERROR]
+
 CONTROL_SERVER = "https://c01.netztest.at"
 SETTINGS_API = "https://c01.netztest.at/RMBTControlServer/settings"
 OPENTEST_API = "https://c01.netztest.at/RMBTStatisticServer/opentests/{uuid}"

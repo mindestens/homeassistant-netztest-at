@@ -47,6 +47,15 @@
   },
   "entity": {
     "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "ok": "OK",
+          "cancelled": "Cancelled (server outside Austria)",
+          "paused": "Paused (no server in Austria)",
+          "error": "Error"
+        }
+      },
       "download": {
         "name": "Download"
       },

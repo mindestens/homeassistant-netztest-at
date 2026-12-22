@@ -3,13 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
-import json
 import logging
 import os
-import random
-import re
-import statistics
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -20,8 +15,16 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from .client import (
+    ForeignServerBlockedError,
+    NoAustrianServerError,
+    RtrTestError,
+    parse_client_output,
+    pick_austrian_server,
+    run_client,
+    server_in_austria,
+)
 from .const import (
-    AUSTRIA_SERVER_PATTERN,
     BIN_PATH,
     CLIENT_UUID_FILE,
     CONTROL_SERVER,
@@ -35,138 +38,15 @@ from .const import (
     RESULT_URL,
     RTR_CLIENT_REVISION,
     SETTINGS_API,
+    STATUS_CANCELLED,
+    STATUS_ERROR,
+    STATUS_OK,
+    STATUS_PAUSED,
     STORAGE_VERSION,
     TEST_TIMEOUT,
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-# Line limit for the client's stderr: with --debug it prints whole control-server responses on one line.
-STDERR_LINE_LIMIT = 1 << 20
-
-
-class RtrTestError(Exception):
-    """Raised when a measurement fails."""
-
-
-class NoAustrianServerError(RtrTestError):
-    """RTR's server list contains no Austrian measurement server."""
-
-
-class ForeignServerBlockedError(RtrTestError):
-    """RTR assigned a server abroad; the client was stopped before the measurement."""
-
-    def __init__(self, server: str) -> None:
-        super().__init__(f"test cancelled: RTR assigned the test server {server}, not recognised as Austrian")
-        self.server = server
-
-
-async def run_client(
-    args: list[str], env: dict[str, str], allowed: Callable[[str | None, str | None], bool], timeout: float
-) -> tuple[str, list[str], int | None]:
-    """Run rmbt-client (with --debug) and stop it at once if RTR assigns a server that is not allowed.
-
-    With --debug the client writes the control server's test request answer to stderr (unbuffered) right after
-    receiving it, before it connects to the measurement server. Returns stdout, the plain stderr lines (without
-    debug output, which holds tokens and UUIDs) and the exit code. Raises ForeignServerBlockedError.
-    """
-    proc = await asyncio.create_subprocess_exec(
-        *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env, limit=STDERR_LINE_LIMIT
-    )
-    blocked: list[str] = []
-
-    async def watch_stderr() -> list[str]:
-        assert proc.stderr is not None
-        plain: list[str] = []
-        checked = False
-        async for raw in proc.stderr:
-            line = raw.decode(errors="replace").strip()
-            if not checked and line.startswith("{") and '"test_server_address"' in line:
-                checked = True
-                try:
-                    answer = json.loads(line)
-                except ValueError:
-                    answer = {}
-                name, host = answer.get("test_server_name"), answer.get("test_server_address")
-                if not allowed(name, host):
-                    blocked.append(str(name or host or "?"))
-                    proc.kill()
-                continue
-            if line and not line.startswith(("[debug]", "{")):
-                plain.append(line)
-        return plain
-
-    async def read_stdout() -> bytes:
-        assert proc.stdout is not None
-        return await proc.stdout.read()
-
-    try:
-        out, plain, _ = await asyncio.wait_for(asyncio.gather(read_stdout(), watch_stderr(), proc.wait()), timeout)
-    except TimeoutError as exc:
-        proc.kill()
-        await proc.wait()
-        raise RtrTestError(f"client did not finish within {timeout:.0f} s") from exc
-    if blocked:
-        raise ForeignServerBlockedError(blocked[0])
-    return out.decode(errors="replace"), plain, proc.returncode
-
-
-def parse_client_output(stdout: str) -> dict[str, Any]:
-    """Parse the -v JSON lines of rmbt-client into a result dict."""
-    pings: list[float] = []
-    final: dict[str, Any] | None = None
-    submit: dict[str, Any] | None = None
-    error: str | None = None
-    server_host: str | None = None
-
-    for line in stdout.splitlines():
-        line = line.strip()
-        if line.startswith("Server:"):
-            server_host = line.split(":", 1)[1].strip().split(" ")[0]
-            continue
-        if not line.startswith("{"):
-            continue
-        try:
-            msg = json.loads(line)
-        except ValueError:
-            continue
-        kind = msg.get("type")
-        if kind == "PING_RESULT" and isinstance(msg.get("pingServer"), (int, float)):
-            pings.append(float(msg["pingServer"]))
-        elif kind == "FINAL_RESULT":
-            final = msg
-        elif kind == "SUBMIT_RESULT":
-            submit = msg
-        elif kind == "STATE_CHANGE" and msg.get("state") == "ERROR":
-            error = f"{msg.get('phase')}: {msg.get('error')}"
-
-    if final is None:
-        raise RtrTestError(error or "no FINAL_RESULT in client output")
-
-    jitter = None
-    if len(pings) >= 2:
-        jitter = round(statistics.fmean(abs(b - a) for a, b in zip(pings, pings[1:])), 3)
-
-    return {
-        "download": round(float(final["down"]), 2),
-        "upload": round(float(final["up"]), 2),
-        "ping": round(float(final["pingMedian"]), 2),
-        "ping_min": round(min(pings), 2) if pings else None,
-        "ping_max": round(max(pings), 2) if pings else None,
-        "jitter": jitter,
-        "ping_count": final.get("pingCount"),
-        "download_threads": final.get("downThreads"),
-        "upload_threads": final.get("upThreads"),
-        "test_uuid": final.get("testUuid"),
-        "open_test_uuid": final.get("openTestUuid"),
-        "submitted": bool(submit and submit.get("success")),
-        "server_host": server_host,
-    }
-
-
-def server_in_austria(*names: str | None) -> bool:
-    """True if any of the server name / host matches RTR's Austrian naming."""
-    return any(n and re.search(AUSTRIA_SERVER_PATTERN, n, re.IGNORECASE) for n in names)
 
 
 class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -180,6 +60,8 @@ class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_error: str | None = None
         # Server abroad that RTR assigned for the last attempt (test cancelled); None after a test in Austria.
         self.blocked_server: str | None = None
+        # Outcome of the last attempt: ok / cancelled / paused / error (None before the first test).
+        self.status: str | None = None
         self.home_dir = hass.config.path(".storage", DOMAIN)
 
     async def async_load(self) -> None:
@@ -187,6 +69,7 @@ class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stored = await self._store.async_load()
         if stored:
             self.last_error = stored.pop("_last_error", None)
+            self.status = stored.pop("_status", None) or (STATUS_ERROR if self.last_error else STATUS_OK)
             self.async_set_updated_data(stored)
 
     async def _other_speedtest_running(self) -> bool:
@@ -261,19 +144,7 @@ class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not uuid and settings.get("uuid"):
             # First test: keep the UUID RTR just assigned, so the client does not register a second one.
             await self.hass.async_add_executor_job(self._save_client_uuid, settings["uuid"])
-        servers = [*(settings.get("servers") or []), *(settings.get("servers_ws") or [])]
-        austrian = [
-            (s["uuid"], s.get("name", "")) for s in servers if s.get("uuid") and server_in_austria(s.get("name"))
-        ]
-        if not austrian:
-            raise NoAustrianServerError(
-                "test skipped: RTR lists no Austrian test server ("
-                + ", ".join(str(s.get("name")) for s in servers) + ")"
-            )
-        # Prefer RTR's regular "... AT #n" servers (what RTR itself assigns, so results stay comparable);
-        # other Austrian servers (e.g. "RTR Cov vie01") only if none of them is listed.
-        regular = [s for s in austrian if re.search(r"\bAT\b", s[1])]
-        return random.choice(regular or austrian)
+        return pick_austrian_server(settings)
 
     def _set_issue(self, active: str | None, server: str | None = None) -> None:
         """Show at most one of the server issues; active=None removes all of them."""
@@ -344,6 +215,7 @@ class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._update_foreign_issue(result)
 
                 self.last_error = None
+                self.status = STATUS_OK
                 await self._store.async_save(result)
                 self.async_set_updated_data(result)
                 _LOGGER.info(
@@ -353,16 +225,19 @@ class RtrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except (RtrTestError, OSError) as exc:
                 self.last_error = str(exc)
                 if isinstance(exc, ForeignServerBlockedError):
+                    self.status = STATUS_CANCELLED
                     self.blocked_server = exc.server
                     self._set_issue(ISSUE_FOREIGN_SERVER_BLOCKED, exc.server)
                     _LOGGER.warning("RTR test cancelled before measuring: server %s is not in Austria", exc.server)
                 elif isinstance(exc, NoAustrianServerError):
+                    self.status = STATUS_PAUSED
                     self._set_issue(ISSUE_NO_AUSTRIAN_SERVER)
                     _LOGGER.warning("RTR-Netztest %s", exc)
                 else:
+                    self.status = STATUS_ERROR
                     _LOGGER.error("RTR test failed: %s", exc)
                 if self.data:
-                    await self._store.async_save({**self.data, "_last_error": self.last_error})
+                    await self._store.async_save({**self.data, "_last_error": self.last_error, "_status": self.status})
             finally:
                 self.running = False
                 self.async_update_listeners()

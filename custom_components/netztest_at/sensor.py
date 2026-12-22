@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import RtrConfigEntry, option
-from .const import CONF_PLAN_DOWNLOAD, CONF_PLAN_UPLOAD
+from .const import CONF_PLAN_DOWNLOAD, CONF_PLAN_UPLOAD, STATUS_OPTIONS
 from .coordinator import RtrCoordinator
 from .entity import RtrEntity
 
@@ -28,6 +28,8 @@ class RtrSensorDescription(SensorEntityDescription):
     """Describes how a sensor value is derived from the last result."""
 
     value: Callable[[dict[str, Any], RtrCoordinator], Any]
+    # False: the value comes from the coordinator itself and exists before the first measurement result.
+    needs_data: bool = True
 
 
 def _compliance(field: str, conf: str) -> Callable[[dict[str, Any], RtrCoordinator], Any]:
@@ -63,6 +65,13 @@ def _ms(key: str) -> RtrSensorDescription:
 
 
 SENSORS: tuple[RtrSensorDescription, ...] = (
+    RtrSensorDescription(
+        key="status",
+        device_class=SensorDeviceClass.ENUM,
+        options=STATUS_OPTIONS,
+        needs_data=False,
+        value=lambda _d, c: c.status,
+    ),
     _rate("download"),
     _rate("upload"),
     _ms("ping"),
@@ -119,12 +128,14 @@ class RtrSensor(RtrEntity, SensorEntity):
 
     @property
     def native_value(self) -> Any:
-        if not self.coordinator.data:
+        if self.entity_description.needs_data and not self.coordinator.data:
             return None
-        return self.entity_description.value(self.coordinator.data, self.coordinator)
+        return self.entity_description.value(self.coordinator.data or {}, self.coordinator)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self.entity_description.key == "status":
+            return {"last_error": self.coordinator.last_error, "blocked_server": self.coordinator.blocked_server}
         if self.entity_description.key != "last_test":
             return None
         data = self.coordinator.data or {}

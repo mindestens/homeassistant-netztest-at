@@ -47,6 +47,15 @@
   },
   "entity": {
     "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "ok": "OK",
+          "cancelled": "Abgebrochen (Server außerhalb Österreichs)",
+          "paused": "Pausiert (kein Server in Österreich)",
+          "error": "Fehler"
+        }
+      },
       "download": {
         "name": "Download"
       },
