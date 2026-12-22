@@ -12,7 +12,8 @@ client of the Austrian regulator RTR – results go to RTR only, never to commer
 Common speed-test integrations send every result, including your IP address, to commercial providers, usually based abroad.
 This integration was built for data protection reasons: it uses only the official RTR-Netztest of the Austrian
 Rundfunk und Telekom Regulierungs-GmbH (RTR). Results go to RTR only, a public authority subject to Austrian law and the GDPR.
-RTR chooses the test server; for Austrian connections this is normally a server in Vienna.
+For every test the integration requests one of RTR's test servers in Austria; if RTR assigns a server abroad anyway, the
+test is cancelled before the measurement starts.
 
 **Good to know:** like every RTR-Netztest, each test is published anonymised as open data (truncated IP address, provider,
 no location). RTR keeps the full IP address for at most 6 months. See RTR's
@@ -25,7 +26,8 @@ no location). RTR keeps the full IP address for at most 6 months. See RTR's
 - Test server, provider, link to the result on netztest.at, time of the last test
 - Tests at fixed times you choose (1–24 per day, at least 30 minutes apart), optional random delay
 - "Run test" button and a "Test running" sensor; service `netztest_at.run_test` for automations
-- Warning (sensor and repair notice) if RTR assigns a test server outside Austria
+- Test servers in Austria only: requests an Austrian server for every test and cancels the test before measuring if RTR
+  assigns a server abroad (sensor and repair notice); if RTR lists no Austrian server, tests are paused
 - Waits while another speed-test program is running on the same system (e.g. Speedtest CLI, LibreSpeed CLI, iperf3),
   so two measurements never share the line
 - User interface in German and English
@@ -78,7 +80,7 @@ provider usually show up.
 | `sensor.netztest_at_download_plan_compliance` / `_upload_plan_compliance` | % of the contract value (only if set) |
 | `sensor.netztest_at_server` / `_provider` / `_result_url` / `_last_test` | test details |
 | `binary_sensor.netztest_at_running` | on while a test is running |
-| `binary_sensor.netztest_at_server_abroad` | on if the last test server was not recognised as Austrian |
+| `binary_sensor.netztest_at_server_abroad` | on if RTR assigned a server not recognised as Austrian for the last test (that test was cancelled) |
 | `button.netztest_at_run_test` | start a test now |
 
 ## How it works
@@ -90,11 +92,17 @@ Assistant itself only reads the result. The client is built **unmodified** from 
 `SHA256SUMS`. During setup the integration downloads the binary matching its version and CPU architecture and verifies its
 SHA-256 checksum before using it. No binary is stored in the repository.
 
+Before each test the integration fetches RTR's list of test servers (the same request the client sends) and requests one
+whose name marks it as Austrian, e.g. "RTR https 100G AT #1", using the client's `--server_uuid` option. The client reports
+the server RTR assigned before it connects to it; if that server is not recognised as Austrian, the integration stops the
+client. If the list contains no Austrian server, no test is started.
+
 A test takes about 30 seconds; the data volume depends on the speed (roughly 120 MB at 100 Mbit/s).
 
 ## Limitations
 
 - No latency under load / bufferbloat: the RTR method measures ping only before the transfer.
+- RTR publishes no country per test server; Austrian servers are recognised by their names (e.g. "AT", "vie", "Vienna").
 - Other speed tests are only detected as separate programs; tests that run inside Home Assistant itself (pure Python)
   are not recognised – schedule them at different times.
 - Automatic measurements are for monitoring. For a dispute with your provider, RTR offers the browser-based
@@ -123,8 +131,8 @@ Speedtest-Anbieter.
 Gängige Speedtest-Integrationen übermitteln jedes Ergebnis samt IP-Adresse an kommerzielle Anbieter, meist mit Sitz im
 Ausland. Diese Integration wurde aus Datenschutzgründen entwickelt: Sie verwendet ausschließlich den offiziellen RTR-Netztest
 der österreichischen Rundfunk und Telekom Regulierungs-GmbH (RTR). Die Ergebnisse gehen nur an die RTR, die als Behörde dem
-österreichischen Recht und der DSGVO unterliegt. Den Testserver wählt die RTR; für österreichische Anschlüsse ist das in der
-Regel ein Server in Wien.
+österreichischen Recht und der DSGVO unterliegt. Für jeden Test fordert die Integration einen Testserver der RTR in
+Österreich an; teilt die RTR trotzdem einen Server im Ausland zu, wird der Test vor Beginn der Messung abgebrochen.
 
 **Gut zu wissen:** Wie jeder RTR-Netztest wird auch jeder Test dieser Integration anonymisiert als Open Data veröffentlicht
 (gekürzte IP-Adresse, Provider, keine Position). Die vollständige IP-Adresse speichert die RTR höchstens 6 Monate. Siehe
@@ -137,7 +145,9 @@ Regel ein Server in Wien.
 - Testserver, Provider, Link zum Ergebnis auf netztest.at, Zeitpunkt des letzten Tests
 - Tests zu selbst gewählten festen Uhrzeiten (1–24 pro Tag, mindestens 30 Minuten Abstand), optionale Zufallsverzögerung
 - Knopf „Test starten“ und Sensor „Test läuft“; Dienst `netztest_at.run_test` für Automationen
-- Warnung (Sensor und Reparatur-Hinweis), wenn die RTR einen Testserver außerhalb Österreichs zuteilt
+- Nur Testserver in Österreich: fordert für jeden Test einen Server in Österreich an und bricht den Test vor der Messung ab,
+  wenn die RTR einen Server im Ausland zuteilt (Sensor und Reparatur-Hinweis); bietet die RTR keinen Server in Österreich
+  an, werden die Tests pausiert
 - Wartet, solange auf demselben System ein anderes Speedtest-Programm läuft (z. B. Speedtest CLI, LibreSpeed CLI,
   iperf3) – zwei Messungen teilen sich nie die Leitung
 - Oberfläche auf Deutsch und Englisch
@@ -190,7 +200,7 @@ Provider am ehesten.
 | `sensor.netztest_at_download_plan_compliance` / `_upload_plan_compliance` | % vom Vertragswert (nur wenn angegeben) |
 | `sensor.netztest_at_server` / `_provider` / `_result_url` / `_last_test` | Details zum Test |
 | `binary_sensor.netztest_at_running` | an, während ein Test läuft |
-| `binary_sensor.netztest_at_server_abroad` | an, wenn der letzte Testserver nicht als österreichisch erkannt wurde |
+| `binary_sensor.netztest_at_server_abroad` | an, wenn die RTR für den letzten Test einen nicht als österreichisch erkannten Server zugeteilt hat (dieser Test wurde abgebrochen) |
 | `button.netztest_at_run_test` | Test sofort starten |
 
 ## Funktionsweise
@@ -202,11 +212,18 @@ liest nur das Ergebnis. Der Client wird vom [Release-Workflow](.github/workflows
 angehängt. Bei der Einrichtung lädt die Integration das zu ihrer Version und zum Prozessor passende Programm herunter und
 prüft die SHA-256-Prüfsumme, bevor sie es verwendet. Im Repository selbst liegt kein Programm.
 
+Vor jedem Test holt die Integration die Serverliste der RTR (dieselbe Anfrage, die auch der Client stellt) und fordert über
+die Client-Option `--server_uuid` einen Server an, dessen Name ihn als österreichisch ausweist, z. B. „RTR https 100G AT #1“.
+Der Client meldet den zugeteilten Server, bevor er sich mit ihm verbindet; wird dieser nicht als österreichisch erkannt,
+beendet die Integration den Client. Enthält die Liste keinen Server in Österreich, wird kein Test gestartet.
+
 Ein Test dauert etwa 30 Sekunden; die Datenmenge hängt von der Geschwindigkeit ab (bei 100 Mbit/s rund 120 MB).
 
 ## Einschränkungen
 
 - Kein Ping unter Last / Bufferbloat: Das RTR-Verfahren misst den Ping nur vor der Übertragung.
+- Die RTR veröffentlicht kein Land pro Testserver; Server in Österreich werden an ihrem Namen erkannt (z. B. „AT“, „vie“,
+  „Vienna“).
 - Andere Speedtests werden nur als eigene Programme erkannt; Tests, die direkt in Home Assistant laufen (reines Python),
   nicht – diese zu anderen Uhrzeiten einplanen.
 - Automatische Messungen dienen der Überwachung. Für eine Beschwerde beim Provider bietet die RTR auf

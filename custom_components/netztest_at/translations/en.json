@@ -106,8 +106,16 @@
   },
   "issues": {
     "foreign_server": {
-      "title": "Netztest AT: server outside Austria",
-      "description": "For the last test RTR assigned the test server **{server}**, which was not recognised as an Austrian server. The result is not comparable with tests against Vienna. This notice disappears once an Austrian server is used again."
+      "title": "Netztest AT: test ran on a server outside Austria",
+      "description": "The last test ran on the test server **{server}**, which was not recognised as an Austrian server, although Netztest AT requested a server in Austria. Details are in the Home Assistant log. This notice disappears after the next test on an Austrian server."
+    },
+    "foreign_server_blocked": {
+      "title": "Netztest AT: test cancelled, server outside Austria",
+      "description": "For the last test RTR assigned the test server **{server}**, which was not recognised as an Austrian server. Netztest AT cancelled the test before the measurement started. The next test requests a server in Austria again; this notice disappears after a test on an Austrian server."
+    },
+    "no_austrian_server": {
+      "title": "Netztest AT: tests paused, no server in Austria",
+      "description": "RTR's list of test servers currently contains no server recognised as Austrian, so no test was started. Tests resume automatically as soon as RTR offers a server in Austria again."
     }
   }
 }

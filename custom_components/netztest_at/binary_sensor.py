@@ -34,12 +34,17 @@ class RtrRunningSensor(RtrEntity, BinarySensorEntity):
 
 
 class RtrForeignServerSensor(RtrEntity, BinarySensorEntity):
-    """On if the last test ran against a server outside Austria (or one not recognised as Austrian)."""
+    """On if RTR assigned a server outside Austria (or one not recognised as Austrian) for the last test.
+
+    That test was normally cancelled before measuring; the sensor turns off after the next test in Austria.
+    """
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
     @property
     def is_on(self) -> bool | None:
+        if self.coordinator.blocked_server:
+            return True
         data = self.coordinator.data or {}
         if "server_in_austria" not in data:
             return None
@@ -47,4 +52,4 @@ class RtrForeignServerSensor(RtrEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, str | None]:
-        return {"server": (self.coordinator.data or {}).get("server")}
+        return {"server": self.coordinator.blocked_server or (self.coordinator.data or {}).get("server")}

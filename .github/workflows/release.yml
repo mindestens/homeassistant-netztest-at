@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  # Official RTR-Netztest client source (tag v2.5.4).
+  # Official RTR-Netztest client source (tag v2.5.4). When changing it, update RTR_CLIENT_REVISION in const.py.
   RTR_CLIENT_COMMIT: 5ea2512d34f6fef932907e73eed3acc7f7078900
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build static rmbt-client
         run: |
           mkdir -p dist
@@ -32,7 +32,7 @@ jobs:
             sh /w/.github/scripts/build-rmbt-client.sh "$RTR_CLIENT_COMMIT" "/w/dist/rmbt-client-linux-${{ matrix.arch }}"
       - name: Smoke test on Debian (glibc)
         run: docker run --rm -v "$PWD/dist":/d:ro debian:12-slim /d/rmbt-client-linux-${{ matrix.arch }} --help
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rmbt-client-${{ matrix.arch }}
           path: dist/rmbt-client-linux-${{ matrix.arch }}
@@ -41,7 +41,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

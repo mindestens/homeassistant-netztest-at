@@ -106,8 +106,16 @@
   },
   "issues": {
     "foreign_server": {
-      "title": "Netztest AT: Server außerhalb Österreichs",
-      "description": "Beim letzten Test hat die RTR den Testserver **{server}** zugeteilt, der nicht als österreichischer Server erkannt wurde. Das Ergebnis ist dann nicht mit Tests gegen Wien vergleichbar. Der Hinweis verschwindet, sobald wieder ein Server in Österreich verwendet wird."
+      "title": "Netztest AT: Test lief über einen Server außerhalb Österreichs",
+      "description": "Der letzte Test lief über den Testserver **{server}**, der nicht als österreichischer Server erkannt wurde, obwohl Netztest AT einen Server in Österreich angefordert hat. Details stehen im Home-Assistant-Protokoll. Der Hinweis verschwindet nach dem nächsten Test über einen Server in Österreich."
+    },
+    "foreign_server_blocked": {
+      "title": "Netztest AT: Test abgebrochen, Server außerhalb Österreichs",
+      "description": "Für den letzten Test hat die RTR den Testserver **{server}** zugeteilt, der nicht als österreichischer Server erkannt wurde. Netztest AT hat den Test vor Beginn der Messung abgebrochen. Der nächste Test fordert wieder einen Server in Österreich an; der Hinweis verschwindet nach einem Test über einen Server in Österreich."
+    },
+    "no_austrian_server": {
+      "title": "Netztest AT: Tests pausiert, kein Server in Österreich",
+      "description": "In der Serverliste der RTR ist derzeit kein Server als österreichisch erkennbar, deshalb wurde kein Test gestartet. Die Tests laufen automatisch weiter, sobald die RTR wieder einen Server in Österreich anbietet."
     }
   }
 }

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 
 DOMAIN = "netztest_at"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 CONF_SCHEDULE_ENABLED = "schedule_enabled"
 CONF_START_TIMES = "start_times"
@@ -24,12 +24,25 @@ MIN_GAP_MINUTES = 30
 MAX_RANDOM_DELAY = 15
 
 # RTR gives no country per server, only names/hosts like "RTR https 100G AT #1", "RTR Cov vie01",
-# "vie1-httpv4.netztest.at" (Austria) vs. "RTR https DE", "... LJ", "AKOS ...", "CTU ...", "SIN", "US west".
-AUSTRIA_SERVER_PATTERN = r"(\bAT\b|\bvie\d*\b|^vie\d*-)"
+# "RTR https 100G AT #3 (Vienna)", "vie1-httpv4.netztest.at" (Austria) vs. "RTR https DE", "... LJ",
+# "AKOS ...", "CTU ...", "SIN", "US west".
+AUSTRIA_SERVER_PATTERN = r"(\bAT\b|\bvie\d*\b|^vie\d*-|\bVienna\b)"
+# Last test ran on a server abroad (only possible if RTR ignores the requested server and the abort came too late).
 ISSUE_FOREIGN_SERVER = "foreign_server"
+# Test cancelled before measuring because RTR assigned a server abroad.
+ISSUE_FOREIGN_SERVER_BLOCKED = "foreign_server_blocked"
+# RTR's server list contains no Austrian server: no test is started.
+ISSUE_NO_AUSTRIAN_SERVER = "no_austrian_server"
 
 CONTROL_SERVER = "https://c01.netztest.at"
+SETTINGS_API = "https://c01.netztest.at/RMBTControlServer/settings"
 OPENTEST_API = "https://c01.netztest.at/RMBTStatisticServer/opentests/{uuid}"
+# Version string the pinned RTR client reports (git describe of RTR_CLIENT_COMMIT in the release workflow + "-HEAD").
+# The control server rejects unknown versions, so the server-list request sends the same value.
+# Update together with RTR_CLIENT_COMMIT in .github/workflows/release.yml.
+RTR_CLIENT_REVISION = "v2.5.4-HEAD"
+# The client keeps its RTR client UUID in this file under its HOME directory.
+CLIENT_UUID_FILE = ".rmbt_client_uuid"
 RESULT_URL = "https://www.netztest.at/de/opentest?open_test_uuid={uuid}"
 
 BIN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
